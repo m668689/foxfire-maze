@@ -4,7 +4,13 @@
 [![rank](https://make.fun/badge/best-maze-game-20261212-1200/m668689/foxfire-maze/rank.svg)](https://make.fun/bounty/best-maze-game-20261212-1200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-maze-game-20261212-1200)
 [![reward](https://make.fun/badge/best-maze-game-20261212-1200/m668689/foxfire-maze/reward.svg)](https://make.fun/bounty/best-maze-game-20261212-1200?utm_source=github&utm_medium=readme&utm_campaign=best-maze-game-20261212-1200)
 
-**Foxfire Maze** — a lantern-lit maze hunt. Guide the fox through seeded procedural mazes (recursive backtracker, braided with loops), collect foxfire wisps, and reach the glowing green exit gate. Your torch reveals the maze as you go; the map in the side panel fills in behind you. Three levels — Meadow, Grove, Deepwood — each timed and counted, with a best time kept per level.
+**Foxfire Maze** — a lantern-lit maze hunt. Guide the fox through seeded procedural mazes (recursive backtracker, braided with loops), collect **every** foxfire wisp to unlock the glowing green exit gate, and reach it. Your torch reveals the maze as you go; the map in the side panel fills in behind you. Three levels — Meadow, Grove, Deepwood — each with its own mechanic, timed and counted, with a best time kept per level.
+
+| Level | Mechanic |
+| --- | --- |
+| Meadow | Tutorial — big torch, learn the ropes |
+| Grove | Shadow patroller — touch sends the fox back to the start and drops a wisp |
+| Deepwood | Lantern fades over time — beat the par time for a Gold badge |
 
 ## Run it
 
@@ -14,13 +20,15 @@ node serve.ts
 
 Then open http://localhost:8080 — no build step, no network, plain static files under `game/`.
 
+Do **not** open `game/index.html` directly from disk (`file://`): ES modules are blocked by the browser's CORS rules on `file://` and the game will load to a black screen. Always serve it first (above), or `npx serve game`.
+
 ## How to play
 
 - **Arrows / WASD** — move the fox, one cell at a time
-- **Click a tile** — the fox walks the shortest path there
+- **Click a lit / visited tile** — the fox walks the shortest path there (dark tiles can't be clicked — explore first)
 - **P** — pause · **R** — restart the level · **M** — sound on/off · **1 / 2 / 3** — pick a level
-- Collect wisps for the run; the exit gate glows green and its beacon shines through the fog
-- The timer starts on your first step; your best time per level is saved in the browser
+- Collect all wisps: the exit gate stays locked (amber) until the last one, then turns green — follow the compass arrow (panel + needle above the fox); the distance is given as a rough hint, never an exact step count
+- The timer starts on your first step; your best time per level is saved in the browser; beating the par time earns a Gold / Silver / Bronze badge on the win screen
 
 ## What is in here
 

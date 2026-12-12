@@ -6,6 +6,7 @@
 import { FIELD, HEADER, LEVELS, MAZE_AREA, PALETTE, PANEL, FONT } from './config.js';
 import { cellShade } from './random.js';
 import { TILE_FLOOR } from './maze.js';
+import { badgeFor, compassArrow, distanceBand, effectiveTorch, gateLocked, parTime } from './world.js';
 
 export const SCREEN_TITLE = 'title';
 export const SCREEN_PLAY = 'play';
@@ -126,9 +127,10 @@ export function createRenderer(canvas) {
     const dx = x - state.player.x;
     const dy = y - state.player.y;
     const d2 = dx * dx + dy * dy;
-    if (d2 <= state.level.torch * state.level.torch) return 1;
+    const torch = effectiveTorch(state);
+    if (d2 <= torch * torch) return 1;
     if (state.visited.has(`${x},${y}`)) return 0.45;
-    return 0.06;
+    return 0.12;
   }
 
   function drawMaze(state, now) {
@@ -159,34 +161,46 @@ export function createRenderer(canvas) {
         }
       }
     }
-    // The exit gate's beacon: a faint green beam even through the fog, so the way out
-    // is always worth finding, and a bright one once its cell is lit.
+    // The exit gate: a short stub of light, not a wall-high beam — the gate is
+    // a place you walk to, and the compass (panel + fox needle) points the way.
+    // Locked (wisps missing) the gate burns amber; open, it burns green.
+    const locked = gateLocked(state);
     const exitC = tileCenter(geo, maze.exit.x, maze.exit.y);
     const exitBright = brightnessAt(state, maze.exit.x, maze.exit.y);
-    const beamAlpha = exitBright >= 1 ? 0.5 : 0.22;
-    const beam = ctx.createLinearGradient(0, exitC.y, 0, geo.oy - 8);
-    beam.addColorStop(0, `rgba(88,230,164,${beamAlpha})`);
-    beam.addColorStop(1, 'rgba(88,230,164,0)');
+    const beamAlpha = exitBright >= 1 ? 0.32 : 0.08;
+    const beamColor = locked ? '255,176,66' : '88,230,164';
+    const beamTop = exitC.y - cell * 2.4;
+    const beam = ctx.createLinearGradient(0, exitC.y, 0, beamTop);
+    beam.addColorStop(0, `rgba(${beamColor},${beamAlpha})`);
+    beam.addColorStop(1, `rgba(${beamColor},0)`);
     ctx.fillStyle = beam;
-    ctx.fillRect(exitC.x - cell * 0.45, geo.oy - 8, cell * 0.9, exitC.y - geo.oy + 8);
-    // Exit gate: two posts, a glowing portal, a slow pulse.
+    ctx.fillRect(exitC.x - cell * 0.45, beamTop, cell * 0.9, exitC.y - beamTop);
+    // Exit arch: two posts and a curved top over the portal.
     const pulse = 0.75 + 0.25 * Math.sin(now * 2.2);
     const pr = cell * (0.42 + 0.08 * Math.sin(now * 2.2));
+    ctx.strokeStyle = shade(locked ? '#ffb347' : PALETTE.exit, Math.max(0.35, exitBright));
+    ctx.lineWidth = Math.max(2, cell * 0.08);
+    ctx.beginPath();
+    ctx.arc(exitC.x, exitC.y, pr + cell * 0.28, Math.PI, 0);
+    ctx.stroke();
+    ctx.fillStyle = shade(locked ? '#8a6428' : PALETTE.wallTop, Math.max(0.4, exitBright));
+    ctx.fillRect(exitC.x - pr - cell * 0.3, exitC.y - cell * 0.1, cell * 0.14, cell * 0.6);
+    ctx.fillRect(exitC.x + pr + cell * 0.16, exitC.y - cell * 0.1, cell * 0.14, cell * 0.6);
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     const glow = ctx.createRadialGradient(exitC.x, exitC.y, 0, exitC.x, exitC.y, cell * 2.2);
-    glow.addColorStop(0, `rgba(88,230,164,${0.4 * pulse * Math.max(0.3, exitBright)})`);
-    glow.addColorStop(1, 'rgba(88,230,164,0)');
+    glow.addColorStop(0, `rgba(${beamColor},${0.4 * pulse * Math.max(0.3, exitBright)})`);
+    glow.addColorStop(1, `rgba(${beamColor},0)`);
     ctx.fillStyle = glow;
     ctx.beginPath();
     ctx.arc(exitC.x, exitC.y, cell * 2.2, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
-    ctx.fillStyle = shade(PALETTE.exit, Math.max(0.25, exitBright));
+    ctx.fillStyle = shade(locked ? '#ffb347' : PALETTE.exit, Math.max(0.25, exitBright));
     ctx.beginPath();
     ctx.arc(exitC.x, exitC.y, Math.max(3, pr), 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = PALETTE.exitCore;
+    ctx.fillStyle = locked ? '#7a4d00' : PALETTE.exitCore;
     ctx.beginPath();
     ctx.arc(exitC.x, exitC.y, Math.max(2, pr * 0.45), 0, Math.PI * 2);
     ctx.fill();
@@ -195,6 +209,18 @@ export function createRenderer(canvas) {
     ctx.beginPath();
     ctx.arc(exitC.x, exitC.y, Math.max(4, pr + 5 + 3 * Math.sin(now * 2.2)), 0, Math.PI * 2);
     ctx.stroke();
+    // Padlock on a locked gate: shackle + body above the portal.
+    if (locked) {
+      const lx = exitC.x;
+      const ly = exitC.y - pr - cell * 0.55;
+      ctx.strokeStyle = '#ffd88a';
+      ctx.lineWidth = Math.max(1.5, cell * 0.06);
+      ctx.beginPath();
+      ctx.arc(lx, ly, cell * 0.16, Math.PI, 0);
+      ctx.stroke();
+      ctx.fillStyle = '#ffb347';
+      ctx.fillRect(lx - cell * 0.2, ly - cell * 0.02, cell * 0.4, cell * 0.32);
+    }
     // Wisps: bobbing foxfire orbs, hidden until their cell is found.
     state.wisps.forEach((wisp, i) => {
       if (wisp.got) return;
@@ -221,6 +247,34 @@ export function createRenderer(canvas) {
       ctx.arc(c.x, c.y + bob, Math.max(1.2, cell * 0.08), 0, Math.PI * 2);
       ctx.fill();
     });
+    // Grove patroller: a shadow that walks the solution path. Drawn as a dark
+    // orb with two pale eyes, only when its cell is lit.
+    if (state.patroller) {
+      const p = state.patroller;
+      const bright = brightnessAt(state, p.x, p.y);
+      if (bright >= 0.4) {
+        const c = tileCenter(geo, p.x, p.y);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const pg = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, cell * 1.2);
+        pg.addColorStop(0, 'rgba(150,80,220,0.45)');
+        pg.addColorStop(1, 'rgba(150,80,220,0)');
+        ctx.fillStyle = pg;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, cell * 1.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        ctx.fillStyle = '#2a1245';
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, Math.max(3, cell * 0.3), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#e8d5ff';
+        ctx.beginPath();
+        ctx.arc(c.x - cell * 0.11, c.y - cell * 0.06, Math.max(1.2, cell * 0.06), 0, Math.PI * 2);
+        ctx.arc(c.x + cell * 0.11, c.y - cell * 0.06, Math.max(1.2, cell * 0.06), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
   }
 
   function drawPlayer(state, now) {
@@ -285,6 +339,21 @@ export function createRenderer(canvas) {
     ctx.arc(px - r * 0.38 + jitter, py - r * 0.1 + bob, Math.max(1.2, r * 0.11), 0, Math.PI * 2);
     ctx.arc(px + r * 0.38 + jitter, py - r * 0.1 + bob, Math.max(1.2, r * 0.11), 0, Math.PI * 2);
     ctx.fill();
+    // Compass needle above the fox: points toward the exit gate.
+    const { angle } = compassArrow(state);
+    const nx = px + Math.cos(angle) * r * 1.9;
+    const ny = py + Math.sin(angle) * r * 1.9 - r * 0.4;
+    ctx.save();
+    ctx.translate(nx, ny);
+    ctx.rotate(angle);
+    ctx.fillStyle = gateLocked(state) ? PALETTE.accent : PALETTE.exit;
+    ctx.beginPath();
+    ctx.moveTo(r * 0.55, 0);
+    ctx.lineTo(-r * 0.35, -r * 0.28);
+    ctx.lineTo(-r * 0.35, r * 0.28);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
   }
 
   function drawPanel(state, best, distance, muted) {
@@ -342,9 +411,16 @@ export function createRenderer(canvas) {
     ctx.font = `14px ${FONT}`;
     ctx.fillText(state.level.sub, PANEL.x + 14, y);
     y += 26;
+    // Compass + fuzzy distance: no exact step count — the maze is explored, not read off a number.
+    const { arrow } = compassArrow(state);
     ctx.fillStyle = PALETTE.text;
     ctx.font = `15px ${FONT}`;
-    ctx.fillText(distance >= 0 ? `Exit lies ${distance} steps away` : 'Exit lies somewhere in the dark', PANEL.x + 14, y);
+    ctx.fillText(`Exit ${arrow} · ${distanceBand(state)}`, PANEL.x + 14, y);
+    y += 22;
+    const locked = gateLocked(state);
+    ctx.fillStyle = locked ? PALETTE.accent : PALETTE.exit;
+    ctx.font = `700 14px ${FONT}`;
+    ctx.fillText(locked ? `Gate locked — ${state.wisps.length - state.wispsGot} wisps to go` : 'Gate open — go!', PANEL.x + 14, y);
     y += 24;
     ctx.fillStyle = PALETTE.muted;
     ctx.font = `14px ${FONT}`;
@@ -390,7 +466,7 @@ export function createRenderer(canvas) {
     ctx.font = `13px ${FONT}`;
     const help = [
       'Arrows / WASD — move',
-      'Click a tile — walk there',
+      'Click a visited tile — walk there',
       'P — pause · R — restart',
       'M — sound ' + (muted ? 'off' : 'on'),
     ];
@@ -429,9 +505,40 @@ export function createRenderer(canvas) {
   }
 
   function drawTitle(state, bests, now) {
-    ctx.fillStyle = 'rgba(10,7,3,0.78)';
+    // Lighter veil so the lit maze, the fox and the wisps show through behind the title.
+    ctx.fillStyle = 'rgba(10,7,3,0.42)';
     ctx.fillRect(0, 0, FIELD.width, FIELD.height);
     const cx = FIELD.width / 2;
+    // Warm glow behind the title + three wisp orbs circling it.
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const tg = ctx.createRadialGradient(cx, 150, 0, cx, 150, 260);
+    tg.addColorStop(0, 'rgba(255,176,66,0.22)');
+    tg.addColorStop(1, 'rgba(255,176,66,0)');
+    ctx.fillStyle = tg;
+    ctx.beginPath();
+    ctx.arc(cx, 150, 260, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    for (let i = 0; i < 3; i += 1) {
+      const a = now * 0.9 + (i * Math.PI * 2) / 3;
+      const wx = cx + Math.cos(a) * 330;
+      const wy = 150 + Math.sin(a) * 26;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const wg = ctx.createRadialGradient(wx, wy, 0, wx, wy, 26);
+      wg.addColorStop(0, 'rgba(127,231,212,0.7)');
+      wg.addColorStop(1, 'rgba(127,231,212,0)');
+      ctx.fillStyle = wg;
+      ctx.beginPath();
+      ctx.arc(wx, wy, 26, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = PALETTE.wisp;
+      ctx.beginPath();
+      ctx.arc(wx, wy, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.fillStyle = PALETTE.accent;
     ctx.font = `700 64px ${FONT}`;
     ctx.textAlign = 'center';
@@ -439,7 +546,7 @@ export function createRenderer(canvas) {
     ctx.fillText('FOXFIRE MAZE', cx, 150);
     ctx.fillStyle = PALETTE.text;
     ctx.font = `20px ${FONT}`;
-    ctx.fillText('A lantern-lit maze hunt — follow the foxfire, find the green gate.', cx, 196);
+    ctx.fillText('A lantern-lit maze hunt — collect every wisp to open the green gate.', cx, 196);
     // Level cards.
     const cardW = 250;
     const gap = 24;
@@ -449,10 +556,10 @@ export function createRenderer(canvas) {
       const x = x0 + i * (cardW + gap);
       const y = 250;
       ctx.fillStyle = i === state.levelIndex ? '#3a2a10' : '#241a0c';
-      ctx.fillRect(x, y, cardW, 150);
+      ctx.fillRect(x, y, cardW, 170);
       ctx.strokeStyle = i === state.levelIndex ? PALETTE.accent : PALETTE.panelEdge;
       ctx.lineWidth = i === state.levelIndex ? 2 : 1;
-      ctx.strokeRect(x + 0.5, y + 0.5, cardW - 1, 149);
+      ctx.strokeRect(x + 0.5, y + 0.5, cardW - 1, 169);
       ctx.fillStyle = PALETTE.accent;
       ctx.font = `700 22px ${FONT}`;
       ctx.fillText(`${i + 1} · ${level.name}`, x + cardW / 2, y + 34);
@@ -461,8 +568,12 @@ export function createRenderer(canvas) {
       ctx.fillText(`${level.cols}×${level.rows} maze · ${level.wisps} wisps`, x + cardW / 2, y + 66);
       ctx.fillStyle = PALETTE.muted;
       ctx.fillText(level.sub, x + cardW / 2, y + 92);
+      ctx.fillStyle = PALETTE.wisp;
+      ctx.font = `13px ${FONT}`;
+      ctx.fillText(level.mechanicNote, x + cardW / 2, y + 116);
       ctx.fillStyle = bests[i] === null ? PALETTE.muted : PALETTE.exit;
-      ctx.fillText(bests[i] === null ? 'not cleared yet' : `best ${formatTime(bests[i])}`, x + cardW / 2, y + 120);
+      ctx.font = `15px ${FONT}`;
+      ctx.fillText(bests[i] === null ? 'not cleared yet' : `best ${formatTime(bests[i])}`, x + cardW / 2, y + 142);
     });
     const blink = 0.6 + 0.4 * Math.sin(now * 3);
     ctx.fillStyle = `rgba(245,232,200,${blink})`;
@@ -470,7 +581,7 @@ export function createRenderer(canvas) {
     ctx.fillText('Press SPACE or click to begin', cx, 460);
     ctx.fillStyle = PALETTE.muted;
     ctx.font = `15px ${FONT}`;
-    ctx.fillText('Arrows / WASD to move · click a tile to walk there · 1 / 2 / 3 to pick a level', cx, 496);
+    ctx.fillText('Arrows / WASD to move · click a lit tile to walk there · 1 / 2 / 3 to pick a level', cx, 496);
     ctx.textAlign = 'left';
   }
 
@@ -503,6 +614,7 @@ export function createRenderer(canvas) {
       const lines = [
         `Time ${formatTime(state.time)}   ·   Moves ${state.moves}   ·   Wisps ${state.wispsGot}/${state.wisps.length}`,
         best === null ? 'First clear of this level!' : state.time <= best ? 'A new best time for this level!' : `Best time ${formatTime(best)} — so close.`,
+        `${badgeFor(state)} — par ${formatTime(parTime(state))}`,
       ];
       const next = state.levelIndex + 1 < LEVELS.length ? 'SPACE — next level' : 'SPACE — play again';
       overlayPanel('LEVEL CLEAR!', lines, `${next}   ·   R — replay this level`);

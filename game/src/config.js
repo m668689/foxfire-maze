@@ -15,15 +15,21 @@ export const PANEL = { x: 968, y: 76, width: 296, height: 628 };
 /** One step between neighbouring cells takes this long, in seconds. */
 export const MOVE_SECONDS = 0.14;
 
-/** The three levels: name, maze size in cells, wisps, torch radius in cells. */
+/** The three levels: name, maze size in cells, wisps, torch radius in cells.
+ * Each level has its own mechanic (merged Claude + ChatGPT P0):
+ *  Meadow — tutorial: big torch, no enemy, gate still needs all wisps.
+ *  Grove — a shadow patroller walks the solution path; touch sends the fox
+ *    back to the start and drops one collected wisp.
+ *  Deepwood — the lantern fades over time (torch shrinks to 2.5) and the win
+ *    screen awards a par-time badge (Gold/Silver/Bronze). */
 export const LEVELS = [
-  { name: 'Meadow', sub: 'Lanterns in the tall grass', cols: 15, rows: 11, wisps: 3, torch: 4.5 },
-  { name: 'Grove', sub: 'Old roots, deeper dark', cols: 21, rows: 15, wisps: 5, torch: 4.0 },
-  { name: 'Deepwood', sub: 'The foxfire burns blue', cols: 29, rows: 21, wisps: 7, torch: 3.5 },
+  { name: 'Meadow', sub: 'Lanterns in the tall grass', mechanic: 'tutorial', mechanicNote: 'Big torch · learn the ropes', cols: 15, rows: 11, wisps: 3, torch: 5.0 },
+  { name: 'Grove', sub: 'Old roots, deeper dark', mechanic: 'patroller', mechanicNote: 'Shadow patroller · touch = back to start', cols: 21, rows: 15, wisps: 5, torch: 4.5 },
+  { name: 'Deepwood', sub: 'The foxfire burns blue', mechanic: 'fading', mechanicNote: 'Lantern fades · beat the par time', cols: 29, rows: 21, wisps: 7, torch: 4.0 },
 ];
 
 /** How much of a dead end gets opened into a loop (braiding): keeps mazes from being corridors only. */
-export const BRAID_SHARE = 0.28;
+export const BRAID_SHARE = 0.42;
 
 export const PALETTE = {
   backdrop: '#141009',

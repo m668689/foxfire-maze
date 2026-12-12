@@ -6,6 +6,8 @@
 // tiles, used for click-to-move, for the exit placement (farthest cell from the start) and
 // for the wisps (far dead ends).
 
+import { BRAID_SHARE } from './config.js';
+
 export const TILE_WALL = 1;
 export const TILE_FLOOR = 0;
 
@@ -66,7 +68,7 @@ export function generateMaze(cols, rows, random, wispCount) {
     }
   }
   for (const end of deadEnds) {
-    if (random() > 0.28) continue;
+    if (random() > BRAID_SHARE) continue;
     const closed = DIRS.filter((d) => d !== end.only && !(end.cx + d.dx < 0 || end.cy + d.dy < 0 || end.cx + d.dx >= cols || end.cy + d.dy >= rows));
     if (closed.length === 0) continue;
     const pick = closed[Math.floor(random() * closed.length)];

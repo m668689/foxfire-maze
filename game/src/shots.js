@@ -52,9 +52,10 @@ export function stageShot(name, world) {
   }
   const total = world.state.maze.solutionLength + world.state.wisps.length * 6;
   if (name === 'play') {
-    // Mid-play: well into the run, fog revealed along the way, a wisp already in hand.
-    runUntil(world, (w) => (w.state.moves >= Math.floor(total * 0.45) && w.state.wispsGot >= 1)
-      || w.state.moves >= Math.floor(total * 0.75));
+    // Mid-play: well into the run, fog revealed along the way, two wisps in
+    // hand and the gate compass pointing on — a frame that looks played, not lost.
+    runUntil(world, (w) => (w.state.moves >= Math.floor(total * 0.45) && w.state.wispsGot >= 2)
+      || w.state.moves >= Math.floor(total * 0.95));
     return { screen: SCREEN_PLAY, now: 6.0 };
   }
   if (name === 'near') {

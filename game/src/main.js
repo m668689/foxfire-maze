@@ -9,7 +9,7 @@
 // end to end (move, collect, reach the exit, win screen).
 
 import { BEST_KEY_PREFIX, LEVELS, STEP } from './config.js';
-import { createWorld, EVENT_WIN, EVENT_WISP, distanceToExit } from './world.js';
+import { createWorld, EVENT_WIN, EVENT_WISP, EVENT_LOCKED, EVENT_CAUGHT, distanceToExit } from './world.js';
 import { ACTION_CONFIRM, ACTION_MUTE, ACTION_PAUSE, ACTION_RESTART, createInput } from './input.js';
 import { playBump, playGate, playWin, playWisp, toggleMute, unlockAudio } from './audio.js';
 import { createRenderer, hitTest, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE, SCREEN_WIN } from './render.js';
@@ -54,6 +54,17 @@ function saveBest(levelIndex, value) {
 function runShot(name) {
   const scene = stageShot(name, world);
   const bests = readBests();
+  // Screenshot fix (Claude + ChatGPT P0): a staged win must write the best
+  // time back before painting, or the win frame shows BEST --:-- next to a
+  // "First clear" line. The win time IS this run's best.
+  if (scene.screen === SCREEN_WIN && world.state.won) {
+    const idx = world.state.levelIndex;
+    const t = world.state.time;
+    if (bests[idx] === null || t < bests[idx]) {
+      bests[idx] = t;
+      saveBest(idx, t);
+    }
+  }
   const best = bests[world.state.levelIndex];
   let painted = 0;
   function paint() {
@@ -165,6 +176,8 @@ function runGame() {
     }
     const events = world.step(STEP, false);
     if (events & EVENT_WISP) playWisp();
+    if (events & EVENT_LOCKED) playBump();
+    if (events & EVENT_CAUGHT) { playBump(); announce('Caught by the shadow — back to the start, one wisp lost.'); }
     if (events & EVENT_WIN) winGame();
   }
 
